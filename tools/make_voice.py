@@ -5,6 +5,7 @@
         python tools/make_voice.py audio --redo-u … キュウ・ジュウを含むものを作り直す（ウを U_MIN まで延ばす）
         python tools/make_voice.py audio --redo-acc … 頭高の ヨン・ジュウ（4・10）を含むものを作り直す（2拍目を下げる）
         python tools/make_voice.py audio --redo-acc=ジュウ,ナナ … 頭を絞って作り直す
+        python tools/make_voice.py audio --times  … 作らずに、問題の声で a・b を読み始める秒を js/qtimes.js に書く（玉を声に合わせて出す。問題の声を作り直したら流し直す）
 
 できるもの（audio/ の下）
   q/a_b.wav   問題「aたすbは？」（a+b が 10 まで。0 も入れる）＋ ③' の 10+b（b＝1〜10）
@@ -12,7 +13,7 @@
   n/n.wav     数だけ（1〜20。一緒に数えるとき）
   p/*.wav     決まった言葉（下の PHRASES）
 """
-import json, urllib.request, urllib.parse, sys, pathlib
+import json, urllib.request, urllib.parse, sys, pathlib, wave
 sys.stdout.reconfigure(encoding='utf-8')
 OUT = pathlib.Path(sys.argv[1]); CHECK = '--check' in sys.argv
 E = 'http://127.0.0.1:50021'
@@ -137,6 +138,18 @@ def u_lengths(q):
     others.sort()
     return us, (others[len(others) // 2] if others else 0)
 
+def number_times(q):
+    """問題の声で a を読み始める秒、b を読み始める秒（「タス」の次）。wav の長さも返す（作り置きの wav と合うか確かめる用）"""
+    t = q['prePhonemeLength']; a = t; b = None; prev = None
+    for ap in q['accent_phrases']:
+        for m in ap['moras'] + ([ap['pause_mora']] if ap['pause_mora'] else []):
+            t += (m['consonant_length'] or 0) + m['vowel_length']
+            if prev == 'タ' and m['text'] == 'ス': b = t
+            prev = m['text']
+    assert b is not None, q['kana']
+    if q['accent_phrases'][-1].get('is_interrogative'): t += 0.15   # 文末の「？」で VOICEVOX が足す語尾上げの音（b より後ろ）
+    return a / q['speedScale'], b / q['speedScale'], (t + q['postPhonemeLength']) / q['speedScale']
+
 def post(path, data=None, **params):
     url = f'{E}{path}?' + urllib.parse.urlencode(params)
     req = urllib.request.Request(url, data=data, method='POST',
@@ -173,9 +186,19 @@ TWEAKS = {'p/mouichido': mou_low, 'p/kangaeyou': merge_first_two,   # ファイ�
           'p/kangaeta': last_up(5.43), 'p/kazoeta': last_up(5.43), 'p/ganbatta': last_up(5.36)}
 
 total = made = 0
+TIMES = '--times' in sys.argv
+times = {}
 for name, text in items():
     f = OUT / f'{name}.wav'
     q = json.loads(post('/audio_query', text=text, speaker=sid))
+    if TIMES:
+        if name.startswith('q/'):
+            long_u(q); q['speedScale'] = SPEED
+            a, b, whole = number_times(q)
+            with wave.open(str(f)) as w: real = w.getnframes() / w.getframerate()
+            assert abs(real - whole) < 0.05, f'{name}: 計算 {whole:.3f} 秒 / wav {real:.3f} 秒'
+            times[name[2:]] = [round(a, 2), round(b, 2)]
+        continue
     kana = q['kana'].replace("'", '').replace('_', '')   # アクセント記号を除いて判定（「キュ'ウ」を拾うため）
     has_u = any(k + 'ウ' in kana for k in U_AFTER)
     if CHECK:
@@ -191,5 +214,12 @@ for name, text in items():
     f.parent.mkdir(parents=True, exist_ok=True); f.write_bytes(wav)
     total += len(wav); made += 1
     print(name, text, len(wav) // 1024, 'KB')
-if not CHECK:
+if not CHECK and not TIMES:
     print(f'作った {made} 個 / 合計 {total / 1024 / 1024:.1f} MB')
+
+if TIMES:
+    body = ',\n'.join(f'  "{k}": {json.dumps(v)}' for k, v in times.items())
+    pathlib.Path(__file__).resolve().parent.parent.joinpath('js', 'qtimes.js').write_bytes(
+        ('/* 問題の声で a・b を読み始める秒 [a, b]。tools/make_voice.py audio --times が作る（手で直さない） */\n'
+         f'self.QTIMES = {{\n{body}\n}};\n').encode('utf-8'))
+    print(f'js/qtimes.js に {len(times)} 問')

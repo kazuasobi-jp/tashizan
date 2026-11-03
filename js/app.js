@@ -99,19 +99,20 @@ $("sheetEnd").onclick = leave;
 /* ---------- 問題の画面の部品 ---------- */
 /* マイクの見た目：""＝待ち / speak＝読み上げ中 / on＝聞いている / heard＝声が届いた */
 function setMic(state) { const m = $("mic"); m.className = state; m.textContent = state === "speak" ? "🔊" : "🎤"; }
-async function say(name, sig) { setMic("speak"); try { await Sound.play(name, sig); } finally { setMic(""); } }
+async function say(name, sig, onStart) { setMic("speak"); try { await Sound.play(name, sig, onStart); } finally { setMic(""); } }
 const text = s => { $("say").textContent = s; };
 
 function drawFrame(a, b) {
   const fr = $("frame"); fr.innerHTML = ""; const cells = [];
   for (let i = 0; i < 10; i++) {
     const s = document.createElement("span");
-    if (i < a + b) { const t = document.createElement("i"); t.className = i < a ? "tok" : "tok b"; s.appendChild(t); }
+    if (i < a + b) { const t = document.createElement("i"); t.className = i < a ? "tok wait" : "tok b wait"; s.appendChild(t); }
     fr.appendChild(s); cells.push(s);
   }
   return cells;
 }
 const frameOn = on => $("frame").classList.toggle("off", !on);
+const showToks = sel => $("frame").querySelectorAll(sel).forEach(t => t.classList.remove("wait"));
 function drawProg(done, total, bump) {
   const p = $("prog"); p.innerHTML = ""; p.classList.toggle("many", total > 5);   // 10問のときは小さく並べる
   for (let i = 0; i < total; i++) { const s = document.createElement("span"); s.textContent = "⭐";
@@ -191,13 +192,27 @@ async function askOne(q, set, sig, onSolved) {
   const cells = drawFrame(a, b), opts = Quiz.makeOpts(a, b, ans);
   let keep = false;   // まちがえて絵を出したら、もう消さない
   frameOn(set.fade === "show" || set.fade === "flash");
-  if (set.fade === "flash") wait(2000, sig).then(() => { if (my === qSeq && !keep) frameOn(false); }).catch(noop);
+  const flashOff = ms => { if (set.fade === "flash") wait(ms, sig).then(() => { if (my === qSeq && !keep) frameOn(false); }).catch(noop); };
+  // 玉は声に合わせて出す（a を読み始めたら a の玉、b を読み始めたら b の玉）。頭の中で玉を動かす練習になるように。
+  // 「2秒で消す」は b の玉が出てから数える
+  const [ta, tb] = (self.QTIMES && QTIMES[`${a}_${b}`]) || [0, 0];
+  let voiced = false;
+  const onVoice = () => {
+    voiced = true;
+    wait(ta * 1000, sig).then(() => { if (my === qSeq) showToks(".tok:not(.b)"); }).catch(noop);
+    wait(tb * 1000, sig).then(() => { if (my === qSeq) showToks(".tok.b"); }).catch(noop);
+    flashOff(tb * 1000 + 2000);
+  };
 
-  let miss = 0, first = null;
+  let miss = 0, first = null, firstSay = true;
   const trace = [];   // 聞き取りの記録（答えるたびに「｜」で区切る）
   for (;;) {
     text("");
-    await say(`q/${a}_${b}`, sig); await wait(300, sig);
+    await say(`q/${a}_${b}`, sig, firstSay ? onVoice : undefined);
+    showToks(".tok");   // 音が鳴らなかったときも、読み終わったら玉は全部出す
+    if (firstSay && !voiced) flashOff(2000);
+    firstSay = false;
+    await wait(300, sig);
     if (trace.length) trace.push("｜");
     const t0 = Date.now(), got = await getAnswer(ans, opts, set.input, sig, trace), secs = (Date.now() - t0) / 1000;
     trace.push(`→${got.n}`);

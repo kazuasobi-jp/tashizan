@@ -32,8 +32,8 @@
   }
   const preload = names => Promise.all(names.map(n => load(n).catch(() => null)));
 
-  /* 鳴らして、終わるまで待つ。音がない・読めないときは鳴らさずに先へ進む */
-  async function play(name, sig) {
+  /* 鳴らして、終わるまで待つ。音がない・読めないときは鳴らさずに先へ進む。onStart：音が鳴り始めるときに呼ぶ */
+  async function play(name, sig, onStart) {
     stop(); check(sig);
     let buf = null;
     try { buf = await load(name); } catch (e) { console.warn("音がありません", name, e); }
@@ -58,7 +58,7 @@
       sig && sig.addEventListener("abort", onAbort, { once: true });
       // 保険：画面が消えたなどで onended が来なくても、音の長さ＋1秒で先へ
       me.timer = setTimeout(() => end(), (buf.duration + 1) * 1000);
-      cur = me; src.start();
+      cur = me; if (onStart) onStart(); src.start();
     });
   }
   function stop() { if (cur) cur.finish(); }

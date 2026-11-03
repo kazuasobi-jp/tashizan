@@ -14,7 +14,7 @@ sys.stdout.reconfigure(encoding="utf-8")
 ROOT = Path(__file__).resolve().parent.parent
 EXT = "ogg"   # 公開版の音の形式（Opus。tools/to_opus.py で wav から作る。js/version.js の audioExt になる。手元の dev は wav）
 SHELL = ["./", "manifest.webmanifest", "numparse.js", "js/version.js", "js/quiz.js", "js/store.js", "js/sound.js",
-         "js/listen.js", "js/app.js", "icons/icon-192.png", "icons/icon-512.png", "icons/icon-maskable-512.png",
+         "js/listen.js", "js/qtimes.js", "js/app.js", "icons/icon-192.png", "icons/icon-512.png", "icons/icon-maskable-512.png",
          "icons/favicon-32.png", "icons/apple-touch-icon.png",
          "fonts/rounded-500.woff2", "fonts/rounded-700.woff2", "fonts/rounded-800.woff2"]
 COPY_DIRS = ["js", "icons", "fonts", "test", "design", "samples"]
