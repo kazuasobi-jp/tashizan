@@ -18,7 +18,8 @@ SHELL = ["./", "manifest.webmanifest", "numparse.js", "js/version.js", "js/quiz.
          "icons/favicon-32.png", "icons/apple-touch-icon.png",
          "fonts/rounded-500.woff2", "fonts/rounded-700.woff2", "fonts/rounded-800.woff2"]
 COPY_DIRS = ["js", "icons", "fonts", "test", "design", "samples"]
-COPY_FILES = ["index.html", "manifest.webmanifest", "numparse.js", "sw.js"]
+COPY_FILES = ["index.html", "manifest.webmanifest", "numparse.js", "sw.js",
+              "privacy.html"]   # 作者の個人用ツール（Gmail API）の説明。Google の OAuth 同意画面のURLに使う（2026-12-20）
 
 
 def sha(b): return hashlib.sha256(b).hexdigest()
